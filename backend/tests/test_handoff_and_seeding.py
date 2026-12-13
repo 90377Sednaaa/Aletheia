@@ -159,3 +159,62 @@ def test_finding_handoff_and_assigned_to_me_filter(client, auth, passive_target)
     assert resp.status_code == 200
     assert resp.json()["assigned_to_id"] is None
     assert resp.json()["assigned_to_name"] is None
+
+
+def test_clear_database_preserves_accounts_and_blocks_non_admin(client, auth, passive_target):
+    assessor_headers = _login(client, "assessor1@example.com", "assessor123")
+    viewer_headers = _login(client, "viewer1@example.com", "viewer123")
+
+    # Non-admins cannot clear the database
+    assert client.post("/api/settings/database/clear", headers=assessor_headers).status_code == 403
+    assert client.post("/api/settings/database/clear", headers=viewer_headers).status_code == 403
+
+    with SessionLocal() as db:
+        running = Assessment(
+            target_id=passive_target["id"],
+            status=AssessmentStatus.running,
+            categories=["Security configuration & HTTPS"],
+        )
+        db.add(running)
+        db.commit()
+        running_id = running.id
+
+    # Cannot clear while an assessment is running
+    assert client.post("/api/settings/database/clear", headers=auth).status_code == 409
+
+    # Mark completed and add a finding
+    with SessionLocal() as db:
+        assessment = db.get(Assessment, running_id)
+        assert assessment is not None
+        assessment.status = AssessmentStatus.completed
+        db.add(
+            Finding(
+                assessment_id=running_id,
+                category="Security configuration & HTTPS",
+                title="Test finding to clear",
+                severity=Severity.low,
+                status=FindingStatus.ai_candidate,
+            )
+        )
+        db.commit()
+
+    users_before = {u["email"] for u in client.get("/api/users", headers=auth).json()}
+
+    resp = client.post("/api/settings/database/clear", headers=auth)
+    assert resp.status_code == 200, resp.text
+    counts = resp.json()
+    assert counts["targets"] >= 1
+    assert counts["assessments"] >= 1
+    assert counts["findings"] >= 1
+
+    # Operational data is gone
+    assert client.get("/api/targets", headers=auth).json() == []
+    assert client.get("/api/assessments", headers=auth).json() == []
+    assert client.get("/api/findings", headers=auth).json() == []
+
+    # All user accounts remain intact
+    users_after = {u["email"] for u in client.get("/api/users", headers=auth).json()}
+    assert users_after == users_before
+    assert "admin@example.com" in users_after
+    assert "assessor1@example.com" in users_after
+    assert "viewer1@example.com" in users_after

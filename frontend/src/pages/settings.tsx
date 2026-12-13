@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Bot, Check, Eye, EyeOff, Info, KeyRound, Pencil, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react"
+import { Bot, Check, Database, Eye, EyeOff, Info, KeyRound, Pencil, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { HelpHint } from "@/components/help-hint"
@@ -26,6 +26,7 @@ import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
+import { clearAllFindingQAThreads } from "@/lib/finding-qa"
 import {
   PROVIDER_PRESETS,
   detectProviderFromKey,
@@ -346,6 +347,37 @@ export function SettingsPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<LLMProvider | null>(null)
   const [deleting, setDeleting] = useState<LLMProvider | null>(null)
+  const [clearArmed, setClearArmed] = useState(false)
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+
+  const clearDbMutation = useMutation({
+    mutationFn: () =>
+      api<{
+        targets: number
+        assessments: number
+        jobs: number
+        findings: number
+        evidence: number
+        reports: number
+        ai_outputs: number
+      }>("/api/settings/database/clear", { method: "POST" }),
+    onSuccess: (counts) => {
+      clearAllFindingQAThreads()
+      void queryClient.invalidateQueries({ queryKey: ["targets"] })
+      void queryClient.invalidateQueries({ queryKey: ["assessments"] })
+      void queryClient.invalidateQueries({ queryKey: ["findings"] })
+      void queryClient.invalidateQueries({ queryKey: ["finding-counts"] })
+      void queryClient.invalidateQueries({ queryKey: ["reports"] })
+      setClearConfirmOpen(false)
+      setClearArmed(false)
+      toast.success(
+        `Database cleared (${counts.targets} targets, ${counts.assessments} assessments, ${counts.findings} findings). Accounts preserved.`,
+      )
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to clear database")
+    },
+  })
   const queryClient = useQueryClient()
 
   const deleteMutation = useMutation({
@@ -524,6 +556,81 @@ export function SettingsPage() {
       </Card>
 
       <TaskModelsCard configs={configs} providers={providers} isAdmin={isAdmin} />
+
+      {isAdmin && (
+        <Card className="border-destructive/30">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Database className="size-4 text-destructive" />
+              <CardTitle>Database maintenance</CardTitle>
+            </div>
+            <CardDescription>
+              Quickly reset all targets, assessments, scan jobs, findings, evidence, and reports. User accounts and AI
+              provider settings are preserved.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-muted/20 p-4">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="arm-clear-database"
+                  checked={clearArmed}
+                  onCheckedChange={setClearArmed}
+                  aria-label="Unlock database clear"
+                />
+                <div className="grid gap-0.5">
+                  <Label htmlFor="arm-clear-database" className="cursor-pointer text-sm font-medium">
+                    Unlock database clear
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Toggle on to enable clearing operational scan data (accounts will not be deleted).
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={!clearArmed || clearDbMutation.isPending}
+                onClick={() => setClearConfirmOpen(true)}
+              >
+                <Trash2 data-icon="inline-start" />
+                {clearDbMutation.isPending ? "Clearing..." : "Clear database"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Clear operational database?</DialogTitle>
+            <DialogDescription>
+              This permanently removes all targets, assessments, scan jobs, findings, uploaded evidence, and generated
+              reports. User accounts and AI provider configurations will not be affected.
+            </DialogDescription>
+          </DialogHeader>
+          {clearDbMutation.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{clearDbMutation.error.message}</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setClearConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={clearDbMutation.isPending}
+              onClick={() => clearDbMutation.mutate()}
+            >
+              {clearDbMutation.isPending ? "Clearing..." : "Yes, clear database"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto sm:max-w-xl">
