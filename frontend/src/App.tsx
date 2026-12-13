@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Toaster } from "@/components/ui/sonner"
 import { useAuth } from "@/lib/auth"
 
+import { AccountsPage } from "@/pages/accounts"
 import { DashboardPage } from "@/pages/dashboard"
 import { LoginPage } from "@/pages/login"
 import { AssessmentsPage } from "@/pages/assessments"
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/assessments/:id" element={<AssessmentRunPage />} />
           <Route path="/findings" element={<FindingsPage />} />
           <Route path="/findings/:id" element={<FindingDetailPage />} />
+          <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="/guide" element={<UserGuidePage />} />

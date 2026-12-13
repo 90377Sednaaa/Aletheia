@@ -10,6 +10,7 @@ import {
   Settings,
   ShieldAlert,
   Sun,
+  Users,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
@@ -85,6 +86,7 @@ function HeaderBreadcrumb() {
     targets: "Targets",
     assessments: "Assessments",
     findings: "Findings",
+    accounts: "Accounts",
     settings: "AI Settings",
   }
   const root = segments[0]
@@ -142,6 +144,8 @@ function BrandHeader() {
 
 function NavMenu() {
   const [showHints] = useShowShortcutHints()
+  const { hasRole } = useAuth()
+  const isAdmin = hasRole("admin")
 
   return (
     <SidebarGroup>
@@ -168,6 +172,18 @@ function NavMenu() {
               </SidebarMenuItem>
             )
           })}
+          {isAdmin && (
+            <SidebarMenuItem>
+              <NavLink to="/accounts">
+                {({ isActive }) => (
+                  <SidebarMenuButton isActive={isActive} tooltip="Accounts (Admin only)">
+                    <Users className="size-4" />
+                    <span>Accounts</span>
+                  </SidebarMenuButton>
+                )}
+              </NavLink>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

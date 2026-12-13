@@ -218,3 +218,28 @@ def test_clear_database_preserves_accounts_and_blocks_non_admin(client, auth, pa
     assert "admin@example.com" in users_after
     assert "assessor1@example.com" in users_after
     assert "viewer1@example.com" in users_after
+
+
+def test_admin_can_delete_user_but_not_self(client, auth):
+    me = client.get("/api/auth/me", headers=auth).json()
+    assert client.delete(f"/api/users/{me['id']}", headers=auth).status_code == 400
+
+    created = client.post(
+        "/api/users",
+        json={
+            "email": "temp-assessor@example.com",
+            "full_name": "Temp Assessor",
+            "role": "assessor",
+            "password": "password123",
+        },
+        headers=auth,
+    )
+    assert created.status_code == 201
+    user_id = created.json()["id"]
+
+    assessor_headers = _login(client, "assessor1@example.com", "assessor123")
+    assert client.delete(f"/api/users/{user_id}", headers=assessor_headers).status_code == 403
+
+    assert client.delete(f"/api/users/{user_id}", headers=auth).status_code == 204
+    emails = {u["email"] for u in client.get("/api/users", headers=auth).json()}
+    assert "temp-assessor@example.com" not in emails
