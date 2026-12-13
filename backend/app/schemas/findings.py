@@ -25,6 +25,10 @@ class FindingUpdate(BaseModel):
     score: float | None = Field(default=None, ge=0, le=10)
     assessor_notes: str | None = Field(default=None, max_length=4000)
 
+
+class FindingAssign(BaseModel):
+    assigned_to_id: int | None = None
+
 class EvidenceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

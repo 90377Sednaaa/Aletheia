@@ -33,10 +33,18 @@ class Assessment(Base):
         Enum(AssessmentStatus, native_enum=False), default=AssessmentStatus.draft
     )
     started_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str] = mapped_column(String(2000), default="")
 
     target = relationship("Target", foreign_keys=[target_id])
+    assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     jobs = relationship("Job", back_populates="assessment", order_by="Job.id")
     findings = relationship("Finding", back_populates="assessment")
+
+    @property
+    def assigned_to_name(self) -> str | None:
+        if self.assigned_to is None:
+            return None
+        return self.assigned_to.full_name or self.assigned_to.email

@@ -1,0 +1,161 @@
+"""Tests for default dev account seeding (1 admin, 4 assessors, 1 viewer)
+and admin-to-assessor handoff for assessments and findings."""
+
+from app.database import SessionLocal
+from app.main import seed_admin
+from app.models import Assessment, AssessmentStatus, Finding, FindingStatus, Severity
+
+
+def _login(client, email: str, password: str) -> dict[str, str]:
+    resp = client.post("/api/auth/login", data={"username": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+def test_default_dev_accounts_seeded_idempotently(client, auth):
+    # Calling seed_admin again must be a no-op
+    seed_admin()
+
+    resp = client.get("/api/users", headers=auth)
+    assert resp.status_code == 200
+    users_by_email = {u["email"]: u for u in resp.json()}
+
+    assert users_by_email["admin@example.com"]["role"] == "admin"
+    for i in range(1, 5):
+        email = f"assessor{i}@example.com"
+        assert email in users_by_email
+        assert users_by_email[email]["role"] == "assessor"
+        # Verify each seeded assessor can log in
+        _login(client, email, "assessor123")
+
+    assert users_by_email["viewer1@example.com"]["role"] == "viewer"
+    _login(client, "viewer1@example.com", "viewer123")
+
+
+def test_assessment_handoff_and_assigned_to_me_filter(client, auth, passive_target):
+    users = {u["email"]: u for u in client.get("/api/users", headers=auth).json()}
+    assessor1 = users["assessor1@example.com"]
+    viewer = users["viewer1@example.com"]
+    assessor1_headers = _login(client, "assessor1@example.com", "assessor123")
+
+    with SessionLocal() as db:
+        assessment = Assessment(
+            target_id=passive_target["id"],
+            status=AssessmentStatus.completed,
+            categories=["Security configuration & HTTPS"],
+        )
+        db.add(assessment)
+        db.commit()
+        db.refresh(assessment)
+        assessment_id = assessment.id
+
+    # Non-admin cannot assign
+    resp = client.patch(
+        f"/api/assessments/{assessment_id}/assign",
+        json={"assigned_to_id": assessor1["id"]},
+        headers=assessor1_headers,
+    )
+    assert resp.status_code == 403
+
+    # Admin cannot assign to a viewer
+    resp = client.patch(
+        f"/api/assessments/{assessment_id}/assign",
+        json={"assigned_to_id": viewer["id"]},
+        headers=auth,
+    )
+    assert resp.status_code == 400
+
+    # Admin assigns to assessor1
+    resp = client.patch(
+        f"/api/assessments/{assessment_id}/assign",
+        json={"assigned_to_id": assessor1["id"]},
+        headers=auth,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["assigned_to_id"] == assessor1["id"]
+    assert body["assigned_to_name"] == "Assessor 1"
+
+    # Assessor1 sees it in assigned_to_me=true
+    mine = client.get("/api/assessments?assigned_to_me=true", headers=assessor1_headers).json()
+    assert any(a["id"] == assessment_id for a in mine)
+
+    # Admin unassigns
+    resp = client.patch(
+        f"/api/assessments/{assessment_id}/assign",
+        json={"assigned_to_id": None},
+        headers=auth,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["assigned_to_id"] is None
+    assert resp.json()["assigned_to_name"] is None
+
+
+def test_finding_handoff_and_assigned_to_me_filter(client, auth, passive_target):
+    users = {u["email"]: u for u in client.get("/api/users", headers=auth).json()}
+    assessor2 = users["assessor2@example.com"]
+    viewer = users["viewer1@example.com"]
+    assessor2_headers = _login(client, "assessor2@example.com", "assessor123")
+
+    with SessionLocal() as db:
+        assessment = Assessment(
+            target_id=passive_target["id"],
+            status=AssessmentStatus.completed,
+            categories=["Security configuration & HTTPS"],
+        )
+        db.add(assessment)
+        db.flush()
+        finding = Finding(
+            assessment_id=assessment.id,
+            category="Security configuration & HTTPS",
+            title="Missing HSTS header",
+            severity=Severity.medium,
+            status=FindingStatus.ai_candidate,
+        )
+        db.add(finding)
+        db.commit()
+        db.refresh(finding)
+        finding_id = finding.id
+
+    # Non-admin cannot assign
+    resp = client.patch(
+        f"/api/findings/{finding_id}/assign",
+        json={"assigned_to_id": assessor2["id"]},
+        headers=assessor2_headers,
+    )
+    assert resp.status_code == 403
+
+    # Admin cannot assign to viewer
+    resp = client.patch(
+        f"/api/findings/{finding_id}/assign",
+        json={"assigned_to_id": viewer["id"]},
+        headers=auth,
+    )
+    assert resp.status_code == 400
+
+    # Admin assigns to assessor2
+    resp = client.patch(
+        f"/api/findings/{finding_id}/assign",
+        json={"assigned_to_id": assessor2["id"]},
+        headers=auth,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["assigned_to_id"] == assessor2["id"]
+    assert body["assigned_to_name"] == "Assessor 2"
+
+    # Assessor2 sees it in assigned_to_me=true
+    mine = client.get("/api/findings?assigned_to_me=true", headers=assessor2_headers)
+    assert mine.status_code == 200
+    assert any(f["id"] == finding_id for f in mine.json())
+    assert int(mine.headers["X-Total-Count"]) >= 1
+
+    # Admin unassigns
+    resp = client.patch(
+        f"/api/findings/{finding_id}/assign",
+        json={"assigned_to_id": None},
+        headers=auth,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["assigned_to_id"] is None
+    assert resp.json()["assigned_to_name"] is None

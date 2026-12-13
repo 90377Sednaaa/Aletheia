@@ -110,6 +110,8 @@ export interface Assessment {
   intensity: ScanIntensity
   categories: string[]
   status: AssessmentStatus
+  assigned_to_id?: number | null
+  assigned_to_name?: string | null
   started_at: string | null
   finished_at: string | null
   notes: string
@@ -153,6 +155,8 @@ export interface Finding {
   ai_confidence: number
   remediation: string
   assessor_notes: string
+  assigned_to_id?: number | null
+  assigned_to_name?: string | null
 }
 
 // Body for PATCH /api/findings/{id}. At least one field is required.

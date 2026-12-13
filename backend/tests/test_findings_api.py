@@ -20,6 +20,7 @@ from app.models import (
 DETAIL_KEYS = {
     "id", "assessment_id", "category", "title", "description", "severity", "score",
     "status", "ai_confidence", "remediation", "assessor_notes",
+    "assigned_to_id", "assigned_to_name",
     "verified_by_id", "verified_at", "verified_by", "evidence",
 }
 
@@ -85,6 +86,7 @@ def test_list_returns_frozen_contract_shape(client, auth):
     assert set(body[0]) == {
         "id", "assessment_id", "category", "title", "description", "severity", "score",
         "status", "ai_confidence", "remediation", "assessor_notes",
+        "assigned_to_id", "assigned_to_name",
     }
 
 def test_list_requires_auth(client):
@@ -289,6 +291,7 @@ def test_list_limit_offset_paginate_without_changing_the_body_shape(client, auth
     assert set(first.json()[0]) == {
         "id", "assessment_id", "category", "title", "description", "severity", "score",
         "status", "ai_confidence", "remediation", "assessor_notes",
+        "assigned_to_id", "assigned_to_name",
     }
     assert first.json()[0]["title"] == "Page 4"
 

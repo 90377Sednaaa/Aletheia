@@ -141,6 +141,8 @@ class AssessmentOut(BaseModel):
     intensity: ScanIntensity
     categories: list[str]
     status: AssessmentStatus
+    assigned_to_id: int | None = None
+    assigned_to_name: str | None = None
     started_at: datetime | None
     finished_at: datetime | None
     notes: str
@@ -160,6 +162,8 @@ class FindingOut(BaseModel):
     ai_confidence: float
     remediation: str
     assessor_notes: str
+    assigned_to_id: int | None = None
+    assigned_to_name: str | None = None
 
 
 # --- LLM settings (key never leaves the API) --------------------------------

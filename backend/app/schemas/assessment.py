@@ -73,6 +73,10 @@ class JobOut(BaseModel):
     finished_at: datetime | None
 
 
+class AssessmentAssign(BaseModel):
+    assigned_to_id: int | None = None
+
+
 class AssessmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -81,6 +85,8 @@ class AssessmentOut(BaseModel):
     intensity: ScanIntensity
     categories: list[str]
     status: AssessmentStatus
+    assigned_to_id: int | None = None
+    assigned_to_name: str | None = None
     started_at: datetime | None
     finished_at: datetime | None
     notes: str

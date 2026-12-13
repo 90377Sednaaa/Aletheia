@@ -66,6 +66,14 @@ def ensure_sqlite_columns() -> None:
         if "token_version" not in user_columns:
             conn.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
 
+        assessment_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(assessments)"))}
+        if "assigned_to_id" not in assessment_columns:
+            conn.execute(text("ALTER TABLE assessments ADD COLUMN assigned_to_id INTEGER REFERENCES users(id)"))
+
+        finding_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(findings)"))}
+        if "assigned_to_id" not in finding_columns:
+            conn.execute(text("ALTER TABLE findings ADD COLUMN assigned_to_id INTEGER REFERENCES users(id)"))
+
 
 def ensure_sqlite_indexes() -> None:
     """Additive DDL that `create_all` cannot express: the partial unique index

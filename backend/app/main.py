@@ -15,23 +15,47 @@ from app.models import Role, User  # noqa: F401  (import registers all models)
 logger = logging.getLogger("platform")
 
 
+DEFAULT_DEV_USERS: list[tuple[str, str, Role, str]] = [
+    ("assessor1@example.com", "Assessor 1", Role.assessor, "assessor123"),
+    ("assessor2@example.com", "Assessor 2", Role.assessor, "assessor123"),
+    ("assessor3@example.com", "Assessor 3", Role.assessor, "assessor123"),
+    ("assessor4@example.com", "Assessor 4", Role.assessor, "assessor123"),
+    ("viewer1@example.com", "Viewer 1", Role.viewer, "viewer123"),
+]
+
+
 def seed_admin() -> None:
+    """Idempotently seed the bootstrap admin and ready-to-use dev accounts."""
     with SessionLocal() as db:
-        if db.scalar(select(User).limit(1)) is not None:
-            return
-        db.add(
-            User(
-                email=settings.admin_email,
-                full_name=settings.admin_name,
-                role=Role.admin,
-                hashed_password=hash_password(settings.admin_password),
+        existing_emails = set(db.scalars(select(User.email)))
+        added = 0
+        if settings.admin_email not in existing_emails:
+            db.add(
+                User(
+                    email=settings.admin_email,
+                    full_name=settings.admin_name,
+                    role=Role.admin,
+                    hashed_password=hash_password(settings.admin_password),
+                )
             )
-        )
-        db.commit()
-        logger.warning(
-            "Seeded bootstrap admin %s with a default password - change it via the users API.",
-            settings.admin_email,
-        )
+            added += 1
+            logger.warning(
+                "Seeded bootstrap admin %s with a default password - change it via the users API.",
+                settings.admin_email,
+            )
+        for email, full_name, role, password in DEFAULT_DEV_USERS:
+            if email not in existing_emails:
+                db.add(
+                    User(
+                        email=email,
+                        full_name=full_name,
+                        role=role,
+                        hashed_password=hash_password(password),
+                    )
+                )
+                added += 1
+        if added:
+            db.commit()
 
 
 def create_app() -> FastAPI:

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowUpDown, ExternalLink, Radar, RotateCcw, Search, Server, ShieldAlert, X } from "lucide-react"
+import { ArrowUpDown, ExternalLink, Radar, RotateCcw, Search, Server, ShieldAlert, UserCheck, X } from "lucide-react"
 import { cn } from "cn"
+import { toast } from "sonner"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { AssessorAssignSelect } from "@/components/assessor-assign-select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { HelpHint } from "@/components/help-hint"
 import { useFindingCounts } from "@/hooks/use-finding-counts"
 import { api, apiWithMeta } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
 import {
   SEVERITIES,
   SEVERITY_CLASS,
@@ -31,7 +34,7 @@ import {
   displayScore,
 } from "@/lib/finding-style"
 import { ASSESSMENT_CATEGORIES } from "@/lib/types"
-import type { Assessment, Finding, FindingStatus, Severity, Target } from "@/lib/types"
+import type { Assessment, Finding, FindingStatus, Severity, Target, User } from "@/lib/types"
 
 const ALL = "all"
 const NEEDS_REVIEW = "needs_review"
@@ -126,8 +129,13 @@ function CountChip({
 export function FindingsPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const queryClient = useQueryClient()
+  const { user, hasRole } = useAuth()
+  const isAdmin = hasRole("admin")
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedFindingId, setSelectedFindingId] = useState<number | null>(null)
+
+  const assignedToMe = searchParams.get("assigned") === "me"
 
   // Filters live in the URL so they survive opening a finding, the browser Back
   // button, and dashboard/run deep links.
@@ -182,11 +190,12 @@ export function FindingsPage() {
   if (severity !== ALL) serverParams.set("severity", severity)
   if (category !== ALL) serverParams.set("category", category)
   if (assessment !== ALL) serverParams.set("assessment_id", assessment)
+  if (assignedToMe) serverParams.set("assigned_to_me", "true")
 
   // Primary findings query. The key shape is shared with the dashboard and the
   // finding detail stepper so all three reuse one cached 200-row page.
   const findingsQuery = useQuery({
-    queryKey: ["findings", status, severity, category, assessment],
+    queryKey: ["findings", status, severity, category, assessment, assignedToMe ? "me" : "all"],
     queryFn: () => apiWithMeta<Finding[]>(`/api/findings?${serverParams.toString()}`),
   })
   const loadedFindings = findingsQuery.data?.data
@@ -194,6 +203,36 @@ export function FindingsPage() {
   const loadedCount = loadedFindings?.length ?? 0
 
   const counts = useFindingCounts()
+
+  const usersQuery = useQuery({
+    queryKey: ["users"],
+    queryFn: () => api<User[]>("/api/users"),
+    enabled: isAdmin,
+  })
+
+  const assessors = useMemo(
+    () => (usersQuery.data ?? []).filter((u) => u.role === "assessor"),
+    [usersQuery.data],
+  )
+
+  const assignMutation = useMutation({
+    mutationFn: ({ findingId, assessorId }: { findingId: number; assessorId: number | null }) =>
+      api<Finding>(`/api/findings/${findingId}/assign`, {
+        method: "PATCH",
+        body: JSON.stringify({ assigned_to_id: assessorId }),
+      }),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: ["findings"] })
+      toast.success(
+        updated.assigned_to_name
+          ? `Finding #${updated.id} handed off to ${updated.assigned_to_name}`
+          : `Finding #${updated.id} unassigned`,
+      )
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to update assignment")
+    },
+  })
 
   // Targets and assessments queries for context enrichment
   const targetsQuery = useQuery({
@@ -271,7 +310,8 @@ export function FindingsPage() {
     severity !== ALL ||
     category !== ALL ||
     targetId !== ALL ||
-    assessment !== ALL
+    assessment !== ALL ||
+    assignedToMe
 
   function handleResetFilters() {
     setSearchParams(new URLSearchParams(), { replace: true })
@@ -337,6 +377,19 @@ export function FindingsPage() {
                 active={status === ALL}
                 onClick={() => updateParams({ status: null })}
               />
+              {user?.role === "assessor" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={assignedToMe ? "default" : "outline"}
+                  aria-pressed={assignedToMe}
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => updateParams({ assigned: assignedToMe ? null : "me" })}
+                >
+                  <UserCheck className="size-3.5" />
+                  Assigned to me
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -491,6 +544,7 @@ export function FindingsPage() {
                 <TableHead className="hidden w-36 xl:table-cell">Target</TableHead>
                 <TableHead className="hidden w-40 xl:table-cell">Category</TableHead>
                 <TableHead className="w-32">Status</TableHead>
+                <TableHead className="hidden w-40 lg:table-cell">Assignee</TableHead>
                 <TableHead className="w-16 text-right">Score</TableHead>
                 <TableHead className="w-10" aria-label="Full view" />
               </TableRow>
@@ -499,7 +553,7 @@ export function FindingsPage() {
               {findingsQuery.isLoading &&
                 [0, 1, 2, 3, 4].map((index) => (
                   <TableRow key={index}>
-                    <TableCell colSpan={8}>
+                    <TableCell colSpan={9}>
                       <Skeleton className="h-9 w-full" />
                     </TableCell>
                   </TableRow>
@@ -507,7 +561,7 @@ export function FindingsPage() {
 
               {!findingsQuery.isLoading && filteredFindings.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="h-32 text-center">
+                  <TableCell colSpan={9} className="h-32 text-center">
                     <EmptyState
                       icon={ShieldAlert}
                       title={filtersActive ? "No findings match your active filters" : "No findings recorded yet"}
@@ -572,6 +626,18 @@ export function FindingsPage() {
                       <Badge variant={STATUS_VARIANT[finding.status]} className={STATUS_CLASS[finding.status]}>
                         {STATUS_SHORT_LABEL[finding.status]}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      <AssessorAssignSelect
+                        assignedToId={finding.assigned_to_id}
+                        assignedToName={finding.assigned_to_name}
+                        assessors={assessors}
+                        isAdmin={isAdmin}
+                        disabled={assignMutation.isPending}
+                        onAssign={(assessorId) =>
+                          assignMutation.mutate({ findingId: finding.id, assessorId })
+                        }
+                      />
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs font-medium tabular-nums">
                       {displayScore(finding.score, finding.severity)}

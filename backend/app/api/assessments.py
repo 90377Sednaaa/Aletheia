@@ -20,6 +20,7 @@ from app.database import get_db
 from app.models import Assessment, AssessmentStatus, Job, JobStatus, Role, ScanIntensity, Target, User
 from app.models.user import utcnow
 from app.schemas.assessment import (
+    AssessmentAssign,
     AssessmentCreate,
     AssessmentDetail,
     AssessmentOut,
@@ -405,10 +406,17 @@ async def run_prioritization(
 
 @router.get("", response_model=list[AssessmentOut])
 def list_assessments(
-    _: User = Depends(get_current_user),
+    assigned_to_id: int | None = None,
+    assigned_to_me: bool = False,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Assessment]:
-    return list(db.scalars(select(Assessment).order_by(Assessment.id.desc())))
+    query = select(Assessment).options(joinedload(Assessment.assigned_to))
+    if assigned_to_me:
+        query = query.where(Assessment.assigned_to_id == user.id)
+    elif assigned_to_id is not None:
+        query = query.where(Assessment.assigned_to_id == assigned_to_id)
+    return list(db.scalars(query.order_by(Assessment.id.desc())).unique())
 
 
 @router.get("/{assessment_id}", response_model=AssessmentDetail)
@@ -417,9 +425,43 @@ def get_assessment(
     _: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AssessmentDetail:
-    assessment = db.get(Assessment, assessment_id, options=(joinedload(Assessment.jobs),))
+    assessment = db.get(
+        Assessment,
+        assessment_id,
+        options=(joinedload(Assessment.jobs), joinedload(Assessment.assigned_to)),
+    )
     if assessment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessment not found")
+    return _detail(db, assessment)
+
+
+@router.patch("/{assessment_id}/assign", response_model=AssessmentDetail)
+def assign_assessment(
+    assessment_id: int,
+    payload: AssessmentAssign,
+    _: User = Depends(require_role(Role.admin)),
+    db: Session = Depends(get_db),
+) -> AssessmentDetail:
+    """Admin-only handoff of an assessment to an assessor (or unassign with null)."""
+    assessment = db.get(
+        Assessment,
+        assessment_id,
+        options=(joinedload(Assessment.jobs), joinedload(Assessment.assigned_to)),
+    )
+    if assessment is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessment not found")
+    if payload.assigned_to_id is not None:
+        assignee = db.get(User, payload.assigned_to_id)
+        if assignee is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessor not found")
+        if assignee.role != Role.assessor:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Assessments can only be handed off to users with the assessor role.",
+            )
+    assessment.assigned_to_id = payload.assigned_to_id
+    db.commit()
+    db.refresh(assessment)
     return _detail(db, assessment)
 
 

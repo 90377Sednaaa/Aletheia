@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
-import { Radar, RotateCcw } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Radar, RotateCcw, UserCheck } from "lucide-react"
+import { toast } from "sonner"
 
+import { AssessorAssignSelect } from "@/components/assessor-assign-select"
 import { EmptyState } from "@/components/empty-state"
 import { HelpHint } from "@/components/help-hint"
 import { ImportScanDialog } from "@/components/import-scan-dialog"
@@ -22,7 +24,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api } from "@/lib/api"
-import type { Assessment, AssessmentStatus, Target } from "@/lib/types"
+import { useAuth } from "@/lib/auth"
+import type { Assessment, AssessmentStatus, Target, User } from "@/lib/types"
 
 type BadgeVariant = "default" | "secondary" | "destructive" | "outline"
 
@@ -42,12 +45,17 @@ function formatDate(iso: string | null): string {
 
 export function AssessmentsPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { user, hasRole } = useAuth()
+  const isAdmin = hasRole("admin")
   const [targetFilter, setTargetFilter] = useState(ALL)
   const [statusFilter, setStatusFilter] = useState(ALL)
+  const [assignedToMe, setAssignedToMe] = useState(false)
 
   const assessments = useQuery({
-    queryKey: ["assessments"],
-    queryFn: () => api<Assessment[]>("/api/assessments"),
+    queryKey: ["assessments", assignedToMe ? "me" : "all"],
+    queryFn: () =>
+      api<Assessment[]>(assignedToMe ? "/api/assessments?assigned_to_me=true" : "/api/assessments"),
     refetchInterval: (query) =>
       query.state.data?.some((a) => a.status === "running") ? 3000 : false,
   })
@@ -55,6 +63,36 @@ export function AssessmentsPage() {
   const targets = useQuery({
     queryKey: ["targets"],
     queryFn: () => api<Target[]>("/api/targets"),
+  })
+
+  const users = useQuery({
+    queryKey: ["users"],
+    queryFn: () => api<User[]>("/api/users"),
+    enabled: isAdmin,
+  })
+
+  const assessors = useMemo(
+    () => (users.data ?? []).filter((u) => u.role === "assessor"),
+    [users.data],
+  )
+
+  const assignMutation = useMutation({
+    mutationFn: ({ assessmentId, assessorId }: { assessmentId: number; assessorId: number | null }) =>
+      api<Assessment>(`/api/assessments/${assessmentId}/assign`, {
+        method: "PATCH",
+        body: JSON.stringify({ assigned_to_id: assessorId }),
+      }),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: ["assessments"] })
+      toast.success(
+        updated.assigned_to_name
+          ? `Assessment #${updated.id} handed off to ${updated.assigned_to_name}`
+          : `Assessment #${updated.id} unassigned`,
+      )
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to update assignment")
+    },
   })
 
   const targetNames = useMemo(() => new Map(targets.data?.map((t) => [t.id, t.name])), [targets.data])
@@ -67,7 +105,7 @@ export function AssessmentsPage() {
     })
   }, [assessments.data, targetFilter, statusFilter])
 
-  const hasFilters = targetFilter !== ALL || statusFilter !== ALL
+  const hasFilters = targetFilter !== ALL || statusFilter !== ALL || assignedToMe
   const { isLoading, error } = assessments
 
   return (
@@ -132,6 +170,20 @@ export function AssessmentsPage() {
               </SelectContent>
             </Select>
 
+            {user?.role === "assessor" && (
+              <Button
+                type="button"
+                size="sm"
+                variant={assignedToMe ? "default" : "outline"}
+                aria-pressed={assignedToMe}
+                className="h-9 gap-1.5 text-xs"
+                onClick={() => setAssignedToMe((prev) => !prev)}
+              >
+                <UserCheck className="size-3.5" />
+                Assigned to me
+              </Button>
+            )}
+
             {hasFilters && (
               <Button
                 size="sm"
@@ -139,6 +191,7 @@ export function AssessmentsPage() {
                 onClick={() => {
                   setTargetFilter(ALL)
                   setStatusFilter(ALL)
+                  setAssignedToMe(false)
                 }}
               >
                 <RotateCcw data-icon="inline-start" />
@@ -161,6 +214,7 @@ export function AssessmentsPage() {
                 <TableHead>Target</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Intensity</TableHead>
+                <TableHead>Assignee</TableHead>
                 <TableHead className="hidden md:table-cell">Categories</TableHead>
                 <TableHead className="hidden lg:table-cell">Started</TableHead>
                 <TableHead className="hidden xl:table-cell">Finished</TableHead>
@@ -170,14 +224,14 @@ export function AssessmentsPage() {
               {isLoading &&
                 [0, 1, 2, 3].map((index) => (
                   <TableRow key={index}>
-                    <TableCell colSpan={7}>
+                    <TableCell colSpan={8}>
                       <Skeleton className="h-8 w-full" />
                     </TableCell>
                   </TableRow>
                 ))}
               {!isLoading && filtered.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-40 text-center">
+                  <TableCell colSpan={8} className="h-40 text-center">
                     <EmptyState
                       icon={Radar}
                       title={hasFilters ? "No assessments match your filters" : "No assessments yet"}
@@ -213,6 +267,18 @@ export function AssessmentsPage() {
                     <Badge variant={assessment.intensity === "full_intrusive" ? "destructive" : "secondary"}>
                       {assessment.intensity === "full_intrusive" ? "Full / intrusive" : "Passive / safe"}
                     </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <AssessorAssignSelect
+                      assignedToId={assessment.assigned_to_id}
+                      assignedToName={assessment.assigned_to_name}
+                      assessors={assessors}
+                      isAdmin={isAdmin}
+                      disabled={assignMutation.isPending}
+                      onAssign={(assessorId) =>
+                        assignMutation.mutate({ assessmentId: assessment.id, assessorId })
+                      }
+                    />
                   </TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                     {assessment.categories.length} selected

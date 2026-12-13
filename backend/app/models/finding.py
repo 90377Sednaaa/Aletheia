@@ -44,9 +44,17 @@ class Finding(Base):
     assessor_notes: Mapped[str] = mapped_column(Text, default="")
     verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     assessment = relationship("Assessment", back_populates="findings")
+    assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     evidence = relationship(
         "Evidence", back_populates="finding", order_by="Evidence.id", cascade="all, delete-orphan"
     )
+
+    @property
+    def assigned_to_name(self) -> str | None:
+        if self.assigned_to is None:
+            return None
+        return self.assigned_to.full_name or self.assigned_to.email

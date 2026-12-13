@@ -12,14 +12,20 @@ The list/detail response shape (FindingOut) is the frozen Wave-1 contract
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.deps import get_current_user, require_role
 from app.database import get_db
 from app.models import Finding, FindingStatus, LLMTask, Role, Severity, User
 from app.models.user import utcnow
 from app.schemas.common import FindingOut
-from app.schemas.findings import FindingDetailOut, FindingQARequest, FindingQAResponse, FindingUpdate
+from app.schemas.findings import (
+    FindingAssign,
+    FindingDetailOut,
+    FindingQARequest,
+    FindingQAResponse,
+    FindingUpdate,
+)
 from app.ai import client as ai_client
 from app.ai.qa import answer_finding_question
 
@@ -58,9 +64,11 @@ def list_findings(
     status: FindingStatus | None = None,
     severity: Severity | None = None,
     category: str | None = None,
+    assigned_to_id: int | None = None,
+    assigned_to_me: bool = False,
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(0, ge=0),
-    _: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Finding]:
     """Filtered list with bounded pagination (proposal 06).
@@ -80,17 +88,22 @@ def list_findings(
         conditions.append(Finding.severity == severity)
     if category is not None:
         conditions.append(Finding.category == category)
+    if assigned_to_me:
+        conditions.append(Finding.assigned_to_id == user.id)
+    elif assigned_to_id is not None:
+        conditions.append(Finding.assigned_to_id == assigned_to_id)
 
     total = db.scalar(select(func.count(Finding.id)).where(*conditions)) or 0
     query = (
         select(Finding)
+        .options(joinedload(Finding.assigned_to))
         .where(*conditions)
         .order_by(Finding.id.desc())
         .offset(offset)
         .limit(limit)
     )
     response.headers["X-Total-Count"] = str(total)
-    return list(db.scalars(query))
+    return list(db.scalars(query).unique())
 
 @router.get("/{finding_id}", response_model=FindingDetailOut)
 def get_finding(
@@ -167,6 +180,30 @@ def update_finding(
             status.HTTP_409_CONFLICT,
             "This finding changed while you were reviewing it. Reload and apply your decision again.",
         )
+    db.commit()
+    db.refresh(finding)
+    return finding
+
+
+@router.patch("/{finding_id}/assign", response_model=FindingOut)
+def assign_finding(
+    finding_id: int,
+    payload: FindingAssign,
+    _: User = Depends(require_role(Role.admin)),
+    db: Session = Depends(get_db),
+) -> Finding:
+    """Admin-only handoff of a finding to an assessor (or unassign with null)."""
+    finding = _get_finding_or_404(db, finding_id)
+    if payload.assigned_to_id is not None:
+        assignee = db.get(User, payload.assigned_to_id)
+        if assignee is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessor not found")
+        if assignee.role != Role.assessor:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Findings can only be handed off to users with the assessor role.",
+            )
+    finding.assigned_to_id = payload.assigned_to_id
     db.commit()
     db.refresh(finding)
     return finding
