@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: aletheia
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: STATIC_DIR
+        value: /app/static
+      - key: DATABASE_URL
+        value: sqlite:////app/data/platform.db
+      - key: ADMIN_EMAIL
+        value: admin@example.com
+      - key: ADMIN_PASSWORD
+        value: admin123
