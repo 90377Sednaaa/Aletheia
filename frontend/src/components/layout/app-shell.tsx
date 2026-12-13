@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import {
   BookOpen,
   Crosshair,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -15,6 +16,7 @@ import {
 import type { LucideIcon } from "lucide-react"
 
 import logo from "@/assets/aletheia-logo.png"
+import { ChangePasswordDialog } from "@/components/change-password-dialog"
 import { ShortcutsMenu } from "@/components/shortcuts-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -87,7 +89,7 @@ function HeaderBreadcrumb() {
     assessments: "Assessments",
     findings: "Findings",
     accounts: "Accounts",
-    settings: "AI Settings",
+    settings: "Settings",
   }
   const root = segments[0]
   const rootLabel = rootLabels[root] ?? root
@@ -176,9 +178,14 @@ function NavMenu() {
             <SidebarMenuItem>
               <NavLink to="/accounts">
                 {({ isActive }) => (
-                  <SidebarMenuButton isActive={isActive} tooltip="Accounts (Admin only)">
+                  <SidebarMenuButton isActive={isActive} tooltip="Accounts (g then u)">
                     <Users className="size-4" />
                     <span>Accounts</span>
+                    {showHints ? (
+                      <kbd className="ml-auto shrink-0 rounded border bg-muted px-1.5 font-mono text-[10px] font-normal text-muted-foreground/70 group-data-[collapsible=icon]:hidden">
+                        g u
+                      </kbd>
+                    ) : null}
                   </SidebarMenuButton>
                 )}
               </NavLink>
@@ -197,41 +204,49 @@ function initials(name: string, email: string) {
 
 function UserFooter() {
   const { user, logout } = useAuth()
+  const [pwOpen, setPwOpen] = useState(false)
   if (!user) return null
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" tooltip={user.full_name || user.email}>
-              <Avatar className="size-8">
-                <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                  {initials(user.full_name, user.email)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="grid flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-medium">{user.full_name || user.email}</span>
-                <span className="truncate text-xs capitalize text-muted-foreground">{user.role}</span>
-              </div>
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-            <DropdownMenuLabel className="font-normal">
-              <p className="text-sm font-medium">{user.full_name || user.email}</p>
-              <p className="text-xs text-muted-foreground">{user.email}</p>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={logout} variant="destructive">
-                <LogOut className="size-4" />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuButton size="lg" tooltip={user.full_name || user.email}>
+                <Avatar className="size-8">
+                  <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                    {initials(user.full_name, user.email)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="grid flex-1 text-left leading-tight">
+                  <span className="truncate text-sm font-medium">{user.full_name || user.email}</span>
+                  <span className="truncate text-xs capitalize text-muted-foreground">{user.role}</span>
+                </div>
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+              <DropdownMenuLabel className="font-normal">
+                <p className="text-sm font-medium">{user.full_name || user.email}</p>
+                <p className="text-xs text-muted-foreground">{user.email}</p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setPwOpen(true)}>
+                  <KeyRound className="size-4" />
+                  Change password
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={logout} variant="destructive">
+                  <LogOut className="size-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
+    </>
   )
 }
 
@@ -245,10 +260,11 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
+  const { hasRole } = useAuth()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const toggleShortcuts = useCallback(() => setShortcutsOpen((prev) => !prev), [])
 
-  useAppShortcuts({ onToggleHelp: toggleShortcuts })
+  useAppShortcuts({ onToggleHelp: toggleShortcuts, isAdmin: hasRole("admin") })
 
   return (
     <SidebarProvider>

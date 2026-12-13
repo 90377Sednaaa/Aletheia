@@ -589,7 +589,8 @@ export function FindingsPage() {
                     tabIndex={0}
                     onClick={() => setSelectedFindingId(finding.id)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault()
                         setSelectedFindingId(finding.id)
                       }
                     }}
@@ -645,7 +646,7 @@ export function FindingsPage() {
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <Button
                         variant="ghost"
-                        size="icon-xs"
+                        size="icon-sm"
                         aria-label={`Open Finding #${finding.id} full page`}
                         title="Open full page"
                         onClick={() => navigate(`/findings/${finding.id}`, { state: listState })}

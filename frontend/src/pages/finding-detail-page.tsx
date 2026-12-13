@@ -31,7 +31,9 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FindingReview } from "@/pages/finding-review"
+import { AssessorAssignSelect } from "@/components/assessor-assign-select"
 import { FindingQAPanel } from "@/components/finding-qa-panel"
+import { useAssessors, useAssignFinding } from "@/hooks/use-assessor-handoff"
 import { api, apiBlob, apiWithMeta } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { useShowShortcutHints } from "@/lib/shortcuts"
@@ -85,7 +87,7 @@ function CopyButton({ text }: { text: string }) {
       title="Copy raw text"
       aria-label="Copy raw text"
     >
-      {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+      {copied ? <Check className="size-3.5 text-state-verified" /> : <Copy className="size-3.5" />}
     </Button>
   )
 }
@@ -222,7 +224,7 @@ function EvidenceBlock({
             <div className="relative">
               <pre
                 className={cn(
-                  "overflow-auto whitespace-pre-wrap break-all rounded-md border border-zinc-800 bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100 selection:bg-primary/30",
+                  "overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 p-3.5 font-mono text-xs leading-relaxed text-foreground selection:bg-primary/25",
                   collapsible && !expanded
                     ? "max-h-48"
                     : collapsible
@@ -297,6 +299,8 @@ export function FindingDetailPage() {
     ? locationState.queueIds.filter((v): v is number => typeof v === "number")
     : null
   const { hasRole } = useAuth()
+  const { isAdmin, assessors } = useAssessors()
+  const assignFinding = useAssignFinding()
   const [showHints] = useShowShortcutHints()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -532,9 +536,9 @@ export function FindingDetailPage() {
 
       {/* Unconfirmed Candidate Alert */}
       {data.status === "ai_candidate" && (
-        <Alert className="border-amber-500/30 bg-amber-500/5 text-foreground">
-          <ShieldAlert className="size-4 text-amber-500" />
-          <AlertTitle className="text-sm font-semibold text-amber-500">Unconfirmed AI Candidate</AlertTitle>
+        <Alert className="border-state-candidate/40 bg-state-candidate/10 text-foreground">
+          <ShieldAlert className="size-4 text-state-candidate" />
+          <AlertTitle className="text-sm font-semibold text-foreground">Unconfirmed AI Candidate</AlertTitle>
           <AlertDescription className="text-sm leading-relaxed text-muted-foreground">
             Drafted from tool output and AI interpretation. It stays an unconfirmed candidate until an
             assessor verifies it.
@@ -563,6 +567,19 @@ export function FindingDetailPage() {
                   <span className="text-muted-foreground/70">/10</span>
                 </span>
               </div>
+              {(isAdmin || data.assigned_to_name) && (
+                <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2">
+                  <span className="text-xs text-muted-foreground">Assigned assessor</span>
+                  <AssessorAssignSelect
+                    assignedToId={data.assigned_to_id}
+                    assignedToName={data.assigned_to_name}
+                    assessors={assessors}
+                    isAdmin={isAdmin}
+                    disabled={assignFinding.isPending}
+                    onAssign={(assessorId) => assignFinding.mutate({ findingId: data.id, assessorId })}
+                  />
+                </div>
+              )}
               <h1 className="text-pretty text-xl font-semibold leading-snug tracking-tight text-foreground">
                 {data.title}
               </h1>

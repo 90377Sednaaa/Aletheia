@@ -86,7 +86,7 @@ export function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="assessor@example.com"
+                placeholder="assessor1@example.com"
               />
             </div>
             <div className="grid gap-2">

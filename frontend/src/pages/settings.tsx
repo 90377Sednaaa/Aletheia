@@ -410,14 +410,14 @@ export function SettingsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">AI settings</h1>
-            <HelpHint label="AI settings" className="mt-1.5">
-              Choose which AI service the platform uses to interpret scan results and write summaries. Only admins
-              can change these settings.
+            <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+            <HelpHint label="Platform settings" className="mt-1.5">
+              Configure AI providers and task models, or perform admin database maintenance. Only admins can change
+              these settings.
             </HelpHint>
           </div>
           <p className="text-sm text-muted-foreground">
-            Configure providers, browse live model catalogs and assign a model to each task.
+            Manage AI providers, task models, and platform maintenance controls.
           </p>
         </div>
         {isAdmin && (

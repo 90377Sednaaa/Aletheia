@@ -19,7 +19,9 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { AssessorAssignSelect } from "@/components/assessor-assign-select"
 import { EmptyState } from "@/components/empty-state"
+import { useAssessors, useAssignAssessment } from "@/hooks/use-assessor-handoff"
 import { FindingTriageSheet } from "@/components/finding-triage-sheet"
 import { ImportScanDialog } from "@/components/import-scan-dialog"
 import { QuickAssessmentDialog } from "@/components/quick-assessment-dialog"
@@ -248,6 +250,8 @@ export function AssessmentRunPage() {
     tabParam === "findings" || tabParam === "report" || tabParam === "pipeline" ? tabParam : "pipeline"
 
   const { hasRole } = useAuth()
+  const { isAdmin, assessors } = useAssessors()
+  const assignAssessment = useAssignAssessment()
   const queryClient = useQueryClient()
   const logRef = useRef<HTMLDivElement>(null)
 
@@ -481,6 +485,18 @@ export function AssessmentRunPage() {
                 <Badge variant={data.intensity === "full_intrusive" ? "destructive" : "secondary"}>
                   {data.intensity === "full_intrusive" ? "Full / intrusive" : "Passive / safe"}
                 </Badge>
+              )}
+              {data && (isAdmin || data.assigned_to_name) && (
+                <AssessorAssignSelect
+                  assignedToId={data.assigned_to_id}
+                  assignedToName={data.assigned_to_name}
+                  assessors={assessors}
+                  isAdmin={isAdmin}
+                  disabled={assignAssessment.isPending}
+                  onAssign={(assessorId) =>
+                    assignAssessment.mutate({ assessmentId: data.id, assessorId })
+                  }
+                />
               )}
             </div>
             <p className="text-sm text-muted-foreground">

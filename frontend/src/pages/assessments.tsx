@@ -263,7 +263,10 @@ export function AssessmentsPage() {
                   tabIndex={0}
                   onClick={() => navigate(`/assessments/${assessment.id}`)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") navigate(`/assessments/${assessment.id}`)
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault()
+                      navigate(`/assessments/${assessment.id}`)
+                    }
                   }}
                 >
                   <TableCell className="py-3.5 font-mono text-xs font-semibold">#{assessment.id}</TableCell>

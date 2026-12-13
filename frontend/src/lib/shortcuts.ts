@@ -88,7 +88,13 @@ export function useShowShortcutHints(): [boolean, (next: boolean) => void] {
  * paths also disarm a chord that was armed before focus moved, so pressing `g`,
  * clicking into a notes field and typing can never navigate later.
  */
-export function useAppShortcuts({ onToggleHelp }: { onToggleHelp?: () => void } = {}) {
+export function useAppShortcuts({
+  onToggleHelp,
+  isAdmin = false,
+}: {
+  onToggleHelp?: () => void
+  isAdmin?: boolean
+} = {}) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
 
@@ -118,6 +124,13 @@ export function useAppShortcuts({ onToggleHelp }: { onToggleHelp?: () => void } 
       const key = event.key.toLowerCase()
       const withinWindow = pending && Date.now() - pendingAt < CHORD_WINDOW_MS
 
+      if (withinWindow && key === "u" && isAdmin) {
+        event.preventDefault()
+        pending = false
+        navigate("/accounts")
+        return
+      }
+
       if (withinWindow && DESTINATIONS[key]) {
         event.preventDefault()
         pending = false
@@ -131,5 +144,5 @@ export function useAppShortcuts({ onToggleHelp }: { onToggleHelp?: () => void } 
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [navigate, onToggleHelp, pathname])
+  }, [isAdmin, navigate, onToggleHelp, pathname])
 }

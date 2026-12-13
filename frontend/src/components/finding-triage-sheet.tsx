@@ -22,7 +22,9 @@ import {
 import { cn } from "cn"
 import { toast } from "sonner"
 
+import { AssessorAssignSelect } from "@/components/assessor-assign-select"
 import { FindingQAPanel } from "@/components/finding-qa-panel"
+import { useAssessors, useAssignFinding } from "@/hooks/use-assessor-handoff"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -223,6 +225,8 @@ export function FindingTriageSheet({
   onSelectFinding,
 }: FindingTriageSheetProps) {
   const { hasRole } = useAuth()
+  const { isAdmin, assessors } = useAssessors()
+  const assignFinding = useAssignFinding()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [activeTab, setActiveTab] = useState("overview")
@@ -381,6 +385,19 @@ export function FindingTriageSheet({
               <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
                 Score {displayScore(data.score, data.severity)}/10
               </span>
+            </div>
+          )}
+          {data && (isAdmin || data.assigned_to_name) && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-muted-foreground">Assigned assessor</span>
+              <AssessorAssignSelect
+                assignedToId={data.assigned_to_id}
+                assignedToName={data.assigned_to_name}
+                assessors={assessors}
+                isAdmin={isAdmin}
+                disabled={assignFinding.isPending}
+                onAssign={(assessorId) => assignFinding.mutate({ findingId: data.id, assessorId })}
+              />
             </div>
           )}
         </SheetHeader>

@@ -100,7 +100,7 @@ function MessageTurn({
             title="Copy answer"
             aria-label="Copy answer"
           >
-            {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+            {copied ? <Check className="size-3 text-state-verified" /> : <Copy className="size-3" />}
           </Button>
         </div>
 
@@ -135,7 +135,7 @@ function MessageTurn({
 
         {message.grounded_evidence_ids && message.grounded_evidence_ids.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2 text-xs text-muted-foreground">
-            <ShieldCheck className="size-3.5 shrink-0 text-emerald-500" />
+            <ShieldCheck className="size-3.5 shrink-0 text-state-verified" />
             <span>Grounded in</span>
             {message.grounded_evidence_ids.map((evidenceId) => (
               <button
@@ -387,7 +387,7 @@ function QAComposer({
             variant === "expanded" && "mx-auto w-full max-w-3xl",
           )}
         >
-          <ShieldAlert className="size-3.5 shrink-0 text-amber-500" />
+          <ShieldAlert className="size-3.5 shrink-0 text-state-candidate" />
           <span>Only assessors and admins can query the analyst.</span>
         </div>
       ) : (
