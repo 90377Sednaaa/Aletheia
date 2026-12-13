@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Radar, RotateCcw, UserCheck } from "lucide-react"
 import { toast } from "sonner"
@@ -45,12 +45,22 @@ function formatDate(iso: string | null): string {
 
 export function AssessmentsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const { user, hasRole } = useAuth()
   const isAdmin = hasRole("admin")
   const [targetFilter, setTargetFilter] = useState(ALL)
   const [statusFilter, setStatusFilter] = useState(ALL)
-  const [assignedToMe, setAssignedToMe] = useState(false)
+  const assignedToMe = searchParams.get("assigned") === "me"
+
+  function setAssignedToMe(next: boolean) {
+    setSearchParams((current) => {
+      const updated = new URLSearchParams(current)
+      if (next) updated.set("assigned", "me")
+      else updated.delete("assigned")
+      return updated
+    }, { replace: true })
+  }
 
   const assessments = useQuery({
     queryKey: ["assessments", assignedToMe ? "me" : "all"],
@@ -177,7 +187,7 @@ export function AssessmentsPage() {
                 variant={assignedToMe ? "default" : "outline"}
                 aria-pressed={assignedToMe}
                 className="h-9 gap-1.5 text-xs"
-                onClick={() => setAssignedToMe((prev) => !prev)}
+                onClick={() => setAssignedToMe(!assignedToMe)}
               >
                 <UserCheck className="size-3.5" />
                 Assigned to me

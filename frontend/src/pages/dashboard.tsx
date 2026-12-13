@@ -2,17 +2,19 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { ArrowRight, Crosshair, Radar, ShieldAlert, ShieldCheck } from "lucide-react"
+import { ArrowRight, Crosshair, Radar, ShieldAlert, ShieldCheck, UserCheck } from "lucide-react"
 
 import { EmptyState } from "@/components/empty-state"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useFindingCounts } from "@/hooks/use-finding-counts"
 import { api, apiWithMeta } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
 import { SEVERITIES, capitalize } from "@/lib/finding-style"
 import type { Assessment, AssessmentStatus, Finding, Severity, Target } from "@/lib/types"
 
@@ -86,6 +88,8 @@ function StatCard({ title, value, icon: Icon, hint, loading, to }: StatCardProps
 
 export function DashboardPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const isAssessor = user?.role === "assessor"
   const [scope, setScope] = useState<"verified" | "all">("all")
 
   const targets = useQuery({
@@ -107,6 +111,16 @@ export function DashboardPage() {
   const findingRows = findings.data?.data
 
   const counts = useFindingCounts()
+  const assignedFindings = useQuery({
+    queryKey: ["findings", "assigned-count"],
+    queryFn: () => apiWithMeta<Finding[]>("/api/findings?assigned_to_me=true&limit=1"),
+    enabled: isAssessor,
+  })
+  const assignedAssessmentsCount = isAssessor
+    ? (assessments.data?.filter((a) => a.assigned_to_id === user.id).length ?? 0)
+    : 0
+  const assignedFindingsCount = assignedFindings.data?.totalCount ?? 0
+
   const loadError = targets.error ?? assessments.error ?? findings.error ?? counts.error
 
   const runningCount = assessments.data?.filter((a) => a.status === "running").length ?? 0
@@ -160,11 +174,35 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Assessment results and vulnerability summaries. Only assessor-verified findings count as confirmed.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">
+            Assessment results and vulnerability summaries. Only assessor-verified findings count as confirmed.
+          </p>
+        </div>
+        {isAssessor && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="default" className="gap-2">
+              <Link to="/findings?assigned=me">
+                <UserCheck className="size-4" />
+                My assigned findings
+                <span className="rounded bg-primary-foreground/20 px-1.5 py-0.5 font-mono text-xs tabular-nums">
+                  {assignedFindingsCount}
+                </span>
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-2">
+              <Link to="/assessments?assigned=me">
+                <Radar className="size-4" />
+                My assigned assessments
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                  {assignedAssessmentsCount}
+                </span>
+              </Link>
+            </Button>
+          </div>
+        )}
       </div>
 
       {loadError && (
