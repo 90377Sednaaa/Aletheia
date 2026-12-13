@@ -108,6 +108,7 @@ def test_redirect_hop_to_metadata_is_blocked(fake_dns):
             async with httpx.AsyncClient(
                 follow_redirects=True,
                 timeout=5.0,
+                trust_env=False,
                 event_hooks={"request": [hostguard.request_guard(target)]},
             ) as client:
                 return await client.get(target.base_url)
@@ -150,6 +151,7 @@ def test_redirect_to_an_authorized_host_still_works(fake_dns):
             async with httpx.AsyncClient(
                 follow_redirects=True,
                 timeout=5.0,
+                trust_env=False,
                 event_hooks={"request": [hostguard.request_guard(target)]},
             ) as client:
                 return await client.get(target.base_url)

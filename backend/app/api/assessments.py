@@ -12,12 +12,12 @@ import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.deps import get_current_user, require_role
 from app.database import get_db
-from app.models import Assessment, AssessmentStatus, Job, JobStatus, Role, ScanIntensity, Target, User
+from app.models import Assessment, AssessmentStatus, Finding, Job, JobStatus, Role, ScanIntensity, Target, User
 from app.models.user import utcnow
 from app.schemas.assessment import (
     AssessmentAssign,
@@ -460,6 +460,12 @@ def assign_assessment(
                 "Assessments can only be handed off to users with the assessor role.",
             )
     assessment.assigned_to_id = payload.assigned_to_id
+    if payload.include_findings:
+        db.execute(
+            update(Finding)
+            .where(Finding.assessment_id == assessment_id)
+            .values(assigned_to_id=payload.assigned_to_id)
+        )
     db.commit()
     db.refresh(assessment)
     return _detail(db, assessment)
@@ -472,7 +478,11 @@ async def assessment_events(
     _: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    assessment = db.get(Assessment, assessment_id, options=(joinedload(Assessment.jobs),))
+    assessment = db.get(
+        Assessment,
+        assessment_id,
+        options=(joinedload(Assessment.jobs), joinedload(Assessment.assigned_to)),
+    )
     if assessment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Assessment not found")
 

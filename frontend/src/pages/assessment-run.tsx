@@ -487,16 +487,37 @@ export function AssessmentRunPage() {
                 </Badge>
               )}
               {data && (isAdmin || data.assigned_to_name) && (
-                <AssessorAssignSelect
-                  assignedToId={data.assigned_to_id}
-                  assignedToName={data.assigned_to_name}
-                  assessors={assessors}
-                  isAdmin={isAdmin}
-                  disabled={assignAssessment.isPending}
-                  onAssign={(assessorId) =>
-                    assignAssessment.mutate({ assessmentId: data.id, assessorId })
-                  }
-                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <AssessorAssignSelect
+                    assignedToId={data.assigned_to_id}
+                    assignedToName={data.assigned_to_name}
+                    assessors={assessors}
+                    isAdmin={isAdmin}
+                    disabled={assignAssessment.isPending}
+                    onAssign={(assessorId) =>
+                      assignAssessment.mutate({ assessmentId: data.id, assessorId })
+                    }
+                  />
+                  {isAdmin &&
+                    data.assigned_to_id != null &&
+                    (runFindings.data?.totalCount ?? runFindings.data?.data.length ?? 0) > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={assignAssessment.isPending}
+                        onClick={() =>
+                          assignAssessment.mutate({
+                            assessmentId: data.id,
+                            assessorId: data.assigned_to_id ?? null,
+                            includeFindings: true,
+                          })
+                        }
+                      >
+                        Assign all {runFindings.data?.totalCount ?? runFindings.data?.data.length ?? 0} findings
+                      </Button>
+                    )}
+                </div>
               )}
             </div>
             <p className="text-sm text-muted-foreground">

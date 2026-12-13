@@ -105,7 +105,7 @@ export function DashboardPage() {
   })
 
   const findings = useQuery({
-    queryKey: ["findings", "all", "all", "all", "all"],
+    queryKey: ["findings", "all", "all", "all", "all", "all"],
     queryFn: () => apiWithMeta<Finding[]>("/api/findings?limit=200"),
   })
   const findingRows = findings.data?.data

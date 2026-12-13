@@ -75,6 +75,7 @@ class JobOut(BaseModel):
 
 class AssessmentAssign(BaseModel):
     assigned_to_id: int | None = None
+    include_findings: bool = False
 
 
 class AssessmentOut(BaseModel):

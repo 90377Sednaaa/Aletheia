@@ -49,6 +49,7 @@ class ProberRunner(BaseRunner):
             timeout=REQUEST_TIMEOUT,
             headers={"User-Agent": USER_AGENT},
             verify=False,
+            trust_env=False,
             # Validates every redirect hop, so an authorized public target cannot
             # bounce the prober onto an internal address.
             event_hooks={"request": [hostguard.request_guard(ctx.target)]},

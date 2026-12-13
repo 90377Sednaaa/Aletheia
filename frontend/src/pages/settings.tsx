@@ -366,7 +366,6 @@ export function SettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ["targets"] })
       void queryClient.invalidateQueries({ queryKey: ["assessments"] })
       void queryClient.invalidateQueries({ queryKey: ["findings"] })
-      void queryClient.invalidateQueries({ queryKey: ["finding-counts"] })
       void queryClient.invalidateQueries({ queryKey: ["reports"] })
       setClearConfirmOpen(false)
       setClearArmed(false)

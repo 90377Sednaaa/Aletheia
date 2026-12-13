@@ -115,6 +115,7 @@ def test_finding_handoff_and_assigned_to_me_filter(client, auth, passive_target)
         db.add(finding)
         db.commit()
         db.refresh(finding)
+        assessment_id = assessment.id
         finding_id = finding.id
 
     # Non-admin cannot assign
@@ -149,6 +150,18 @@ def test_finding_handoff_and_assigned_to_me_filter(client, auth, passive_target)
     assert mine.status_code == 200
     assert any(f["id"] == finding_id for f in mine.json())
     assert int(mine.headers["X-Total-Count"]) >= 1
+
+    # Admin cascades assessment handoff to all findings in the run
+    assessor3 = users["assessor3@example.com"]
+    cascade = client.patch(
+        f"/api/assessments/{assessment_id}/assign",
+        json={"assigned_to_id": assessor3["id"], "include_findings": True},
+        headers=auth,
+    )
+    assert cascade.status_code == 200, cascade.text
+    finding_after = client.get(f"/api/findings/{finding_id}", headers=auth).json()
+    assert finding_after["assigned_to_id"] == assessor3["id"]
+    assert finding_after["assigned_to_name"] == "Assessor 3"
 
     # Admin unassigns
     resp = client.patch(

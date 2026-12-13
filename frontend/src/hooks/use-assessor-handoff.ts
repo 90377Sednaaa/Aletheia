@@ -50,19 +50,34 @@ export function useAssignFinding() {
 export function useAssignAssessment() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ assessmentId, assessorId }: { assessmentId: number; assessorId: number | null }) =>
+    mutationFn: ({
+      assessmentId,
+      assessorId,
+      includeFindings = false,
+    }: {
+      assessmentId: number
+      assessorId: number | null
+      includeFindings?: boolean
+    }) =>
       api<Assessment>(`/api/assessments/${assessmentId}/assign`, {
         method: "PATCH",
-        body: JSON.stringify({ assigned_to_id: assessorId }),
+        body: JSON.stringify({ assigned_to_id: assessorId, include_findings: includeFindings }),
       }),
-    onSuccess: (updated) => {
+    onSuccess: (updated, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["assessments"] })
       void queryClient.invalidateQueries({ queryKey: ["assessment", updated.id] })
-      toast.success(
-        updated.assigned_to_name
-          ? `Assessment #${updated.id} handed off to ${updated.assigned_to_name}`
-          : `Assessment #${updated.id} unassigned`,
-      )
+      if (variables.includeFindings) {
+        void queryClient.invalidateQueries({ queryKey: ["findings"] })
+      }
+      if (variables.includeFindings && updated.assigned_to_name) {
+        toast.success(`Handed off Assessment #${updated.id} and all its findings to ${updated.assigned_to_name}`)
+      } else {
+        toast.success(
+          updated.assigned_to_name
+            ? `Assessment #${updated.id} handed off to ${updated.assigned_to_name}`
+            : `Assessment #${updated.id} unassigned`,
+        )
+      }
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to update assignment")
