@@ -26,5 +26,8 @@ class Settings(BaseSettings):
     zap_api_url: str = "http://127.0.0.1:8080"
     zap_api_key: str = ""
 
+    # Optional path to a built frontend/dist directory (used in single-container Docker deploys)
+    static_dir: str = ""
+
 
 settings = Settings()

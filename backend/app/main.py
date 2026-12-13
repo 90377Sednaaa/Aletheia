@@ -1,9 +1,12 @@
 """FastAPI application factory: CORS, routers, table creation, admin seeding."""
 
 import logging
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from app.api import assessments, auth, evidence, findings, misc, reports, settings_llm, targets, users
@@ -91,7 +94,33 @@ def create_app() -> FastAPI:
     app.include_router(evidence.router, prefix="/api")  # M4 T4.2 (steward: merge as routine)
     app.include_router(settings_llm.router, prefix="/api")  # M2 T2.2 (steward: merge as routine)
     app.include_router(reports.router, prefix="/api")  # M4 T4.4 (steward: merge as routine)
+
+    _mount_spa(app)
     return app
+
+
+def _mount_spa(app: FastAPI) -> None:
+    """Serve the built React SPA when STATIC_DIR is configured (e.g. Docker / HF Spaces)."""
+    if not settings.static_dir:
+        return
+    static_root = Path(settings.static_dir).resolve()
+    index_file = static_root / "index.html"
+    if not index_file.is_file():
+        logger.warning("STATIC_DIR=%s does not contain index.html; skipping SPA mount.", static_root)
+        return
+
+    assets_dir = static_root / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="spa-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path in ("api", "health", "docs", "redoc", "openapi.json"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (static_root / full_path).resolve()
+        if full_path and candidate.is_file() and static_root in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(index_file)
 
 
 app = create_app()
