@@ -1,4 +1,4 @@
-"""OWASP ZAP runner (M1 T1.5).
+﻿"""OWASP ZAP runner (M1 T1.5).
 
 Drives a ZAP daemon via its REST API:
     passive-safe target:  spider only (endpoint discovery)
@@ -87,8 +87,8 @@ class ZapRunner(BaseRunner):
         if not patterns:
             return
         for regex in patterns:
-            await client.post("/JSON/spider/action/excludeFromScan/", params={"regex": regex})
-            await client.post("/JSON/ascan/action/excludeFromScan/", params={"regex": regex})
+            await client.post("/JSON/spider/action/excludeFromScan/", data={"regex": regex})
+            await client.post("/JSON/ascan/action/excludeFromScan/", data={"regex": regex})
         ctx.log(f"Applied {len(patterns)} out-of-scope exclusion rule(s) in ZAP")
 
     async def _wait_phase(
@@ -105,7 +105,7 @@ class ZapRunner(BaseRunner):
         for _ in range(MAX_POLLS):
             if ctx.cancelled():
                 try:
-                    await client.post(stop_action, params=params)
+                    await client.post(stop_action, data=params)
                 except httpx.HTTPError:
                     pass
                 raise RunnerError("Cancelled")
@@ -138,7 +138,7 @@ class ZapRunner(BaseRunner):
 
                 # Spider (endpoint discovery) - always.
                 ctx.log(f"Spidering {ctx.target.base_url}")
-                spider_resp = await client.post("/JSON/spider/action/scan/", params={"url": ctx.target.base_url})
+                spider_resp = await client.post("/JSON/spider/action/scan/", data={"url": ctx.target.base_url})
                 spider_resp.raise_for_status()
                 spider_id = str(spider_resp.json().get("scan", "0"))
                 await self._wait_phase(
@@ -157,7 +157,7 @@ class ZapRunner(BaseRunner):
                 if ctx.is_full:
                     ctx.log("Active scan starting (full intensity)")
                     await client.post("/JSON/pscan/action/enableAllScanners/")
-                    ascan_resp = await client.post("/JSON/ascan/action/scan/", params={"url": ctx.target.base_url})
+                    ascan_resp = await client.post("/JSON/ascan/action/scan/", data={"url": ctx.target.base_url})
                     ascan_resp.raise_for_status()
                     ascan_id = str(ascan_resp.json().get("scan", "0"))
                     await self._wait_phase(

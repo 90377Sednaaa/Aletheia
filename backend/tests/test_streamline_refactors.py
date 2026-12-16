@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import urllib.parse
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -283,6 +284,8 @@ def test_zap_runner_stops_scan_on_cancel(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         params = dict(request.url.params)
+        # ZAP 2.17 requires action parameters in the form body, not the query string.
+        params.update(dict(urllib.parse.parse_qsl(request.content.decode())))
         if path == "/JSON/core/view/version/":
             return httpx.Response(200, json={"version": "2.15.0"})
         if path == "/JSON/spider/action/scan/":
